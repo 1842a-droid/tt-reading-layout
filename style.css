@@ -25,6 +25,53 @@
     margin: 0;
 }
 
+.tt-reading-layout-panel .tt-reading-header-actions,
+.tt-reading-layout-panel .tt-reading-modes {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.tt-reading-layout-panel .tt-reading-header-actions {
+    gap: 0.65rem;
+    margin-inline-start: auto;
+}
+
+.tt-reading-layout-panel .tt-reading-mode {
+    display: inline-grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 2rem;
+    height: 2rem;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--tt-reading-border);
+    border-radius: 0.45rem;
+    color: inherit;
+    background: transparent;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.tt-reading-layout-panel .tt-reading-mode:hover:not(:disabled) {
+    background-color: var(--white20a, rgba(128, 128, 128, 0.2));
+}
+
+.tt-reading-layout-panel .tt-reading-mode[aria-pressed="true"] {
+    border-color: currentColor;
+    background-color: var(--white20a, rgba(128, 128, 128, 0.2));
+}
+
+.tt-reading-layout-panel .tt-reading-mode:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.tt-reading-layout-panel .tt-reading-mode:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
 .tt-reading-layout-panel .tt-reading-card {
     display: grid;
     gap: 0.55rem;

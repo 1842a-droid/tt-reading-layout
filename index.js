@@ -1,8 +1,8 @@
 import { ensureExtensionsUiReady, extension_settings, showHideExtensionsMenu } from '/scripts/extensions.js';
 import { makeKeyboardInteractable } from '/scripts/keyboard.js';
 import { CHAT_LAYOUT_CHANGED_EVENT } from '/scripts/power-user.js';
-import { Popup, PopupUtils, POPUP_RESULT, POPUP_TYPE } from '/scripts/popup.js';
-import { saveSettingsDebounced } from '/script.js';
+import { Popup, POPUP_RESULT, POPUP_TYPE } from '/scripts/popup.js';
+import { saveSettings, saveSettingsDebounced } from '/script.js';
 import {
     buildReadingCss, comfortableSettings, normalizePresetName, normalizePresets,
     normalizeSettings, PRESET_NAME_LENGTH, RANGES,
@@ -28,12 +28,25 @@ function applyTypography() {
 function updateSettings(next) {
     settings = normalizeSettings(next);
     applyTypography();
-    savePreferences();
+    syncPreferences();
+    saveSettingsDebounced();
 }
 
-function savePreferences() {
+function syncPreferences() {
     extension_settings[KEY] = { ...settings, presets };
-    saveSettingsDebounced();
+}
+
+async function savePresets(next) {
+    const previous = presets;
+    presets = next;
+    syncPreferences();
+    try {
+        if (await saveSettings() === false) throw new Error('TT 酒馆未能写入阅读方案');
+    } catch (error) {
+        presets = previous;
+        syncPreferences();
+        throw error;
+    }
 }
 
 function makeMetricRow(key, { label, min, max, step, unit }) {
@@ -60,7 +73,17 @@ function createPanel() {
     panel.innerHTML = `
         <header class="tt-reading-header">
             <h3 id="tt-reading-layout-title">阅读排版</h3>
-            <label class="tt-reading-toggle"><input type="checkbox" name="enabled"> 启用</label>
+            <div class="tt-reading-header-actions">
+                <div class="tt-reading-modes" role="group" aria-label="正文日夜模式">
+                    <button type="button" class="tt-reading-mode" data-mode="day" aria-label="日间模式" title="日间模式">
+                        <i class="fa-solid fa-sun" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="tt-reading-mode" data-mode="night" aria-label="夜间模式" title="夜间模式">
+                        <i class="fa-solid fa-moon" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <label class="tt-reading-toggle"><input type="checkbox" name="enabled"> 启用</label>
+            </div>
         </header>
         <section class="tt-reading-card tt-reading-presets" aria-labelledby="tt-reading-presets-title">
             <h4 id="tt-reading-presets-title">排版方案</h4>
@@ -121,6 +144,8 @@ function createPanel() {
     const customLabel = panel.querySelector('.tt-reading-custom-font');
     const presetSelect = panel.querySelector('.tt-reading-presets select');
     const action = name => panel.querySelector(`button[data-action="${name}"]`);
+    const modeButtons = panel.querySelectorAll('button[data-mode]');
+    let editingPresets = false;
     const metrics = Object.entries(RANGES).map(([key, range]) => {
         const number = control(key);
         const row = number.closest('.tt-reading-metric');
@@ -142,9 +167,24 @@ function createPanel() {
     function syncControls() {
         control('enabled').checked = settings.enabled;
         fieldset.disabled = !settings.enabled;
+        for (const button of modeButtons) {
+            const selected = settings.colorMode === button.dataset.mode;
+            const label = button.getAttribute('aria-label');
+            button.disabled = !settings.enabled;
+            button.setAttribute('aria-pressed', String(selected));
+            button.title = selected ? `${label}，再点一次跟随主题` : label;
+        }
         for (const key of ['font', 'customFont', 'indent', 'alignment']) control(key).value = settings[key];
         customLabel.hidden = settings.font !== 'custom';
         for (const metric of metrics) syncMetric(metric);
+    }
+
+    for (const button of modeButtons) {
+        button.addEventListener('click', () => {
+            const mode = button.dataset.mode;
+            updateSettings({ ...settings, colorMode: settings.colorMode === mode ? 'theme' : mode });
+            syncControls();
+        });
     }
 
     for (const key of ['enabled', 'font', 'customFont', 'indent', 'alignment']) {
@@ -181,8 +221,10 @@ function createPanel() {
     }
 
     function syncPresetActions() {
-        action('apply').disabled = !presetSelect.value;
-        action('delete').disabled = !presetSelect.value;
+        presetSelect.disabled = editingPresets;
+        action('save').disabled = editingPresets;
+        action('apply').disabled = editingPresets || !presetSelect.value;
+        action('delete').disabled = editingPresets || !presetSelect.value;
     }
 
     function showPresets(selected = '') {
@@ -200,7 +242,7 @@ function createPanel() {
             syncControls();
         },
         async save() {
-            const input = await PopupUtils.input('保存排版方案', '输入方案名称。使用已有名称可覆盖原方案。', presetSelect.value, {
+            const input = await Popup.show.input('保存排版方案', '输入方案名称。使用已有名称可覆盖原方案。', presetSelect.value, {
                 okButton: '保存',
                 cancelButton: '取消',
                 onOpen: dialog => { dialog.mainInput.maxLength = PRESET_NAME_LENGTH; },
@@ -213,25 +255,30 @@ function createPanel() {
             }
             const index = presets.findIndex(item => item.name === name);
             if (index !== -1) {
-                const result = await PopupUtils.confirm('覆盖同名方案', '用当前排版替换已保存的方案？');
+                const result = await Popup.show.confirm('覆盖同名方案', '用当前排版替换已保存的方案？');
                 if (result !== POPUP_RESULT.AFFIRMATIVE) return;
             }
-            presets = [...presets];
-            presets[index === -1 ? presets.length : index] = { name, settings: { ...settings } };
-            savePreferences();
+            const next = [...presets];
+            next[index === -1 ? next.length : index] = { name, settings: { ...settings } };
+            await savePresets(next);
             showPresets(name);
         },
         async delete() {
             const name = presetSelect.value;
             if (!name) return;
-            const result = await PopupUtils.confirm('删除排版方案', '确定删除选中的排版方案？');
+            const result = await Popup.show.confirm('删除排版方案', '确定删除选中的排版方案？');
             if (result !== POPUP_RESULT.AFFIRMATIVE) return;
-            presets = presets.filter(item => item.name !== name);
-            savePreferences();
+            await savePresets(presets.filter(item => item.name !== name));
             showPresets();
         },
         comfortable() {
-            updateSettings({ ...comfortableSettings(), customFont: settings.customFont });
+            updateSettings({
+                ...comfortableSettings(),
+                customFont: settings.customFont,
+                colorMode: settings.colorMode,
+                leftInset: settings.leftInset,
+                rightInset: settings.rightInset,
+            });
             syncControls();
         },
         reset() {
@@ -243,11 +290,21 @@ function createPanel() {
     presetSelect.addEventListener('change', syncPresetActions);
     for (const [name, run] of Object.entries(presetActions)) {
         action(name).addEventListener('click', async () => {
+            const editsPresets = name === 'save' || name === 'delete';
+            if (editsPresets) {
+                editingPresets = true;
+                syncPresetActions();
+            }
             try {
                 await run();
             } catch (error) {
                 console.error('[阅读排版]', error);
-                window.toastr?.error?.('阅读排版操作失败');
+                window.toastr?.error?.(editsPresets ? '无法保存阅读方案' : '阅读排版操作失败');
+            } finally {
+                if (editsPresets) {
+                    editingPresets = false;
+                    syncPresetActions();
+                }
             }
         });
     }

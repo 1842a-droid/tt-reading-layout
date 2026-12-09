@@ -9,16 +9,34 @@ export const RANGES = {
     letterSpacing: { label: '字间距', defaultValue: 0, min: -1, max: 4, step: 0.01, unit: 'px' },
     lineHeight: { label: '行距', defaultValue: 1.8, min: 1.2, max: 2.6, step: 0.01, unit: '倍' },
     paragraphGap: { label: '段间距', defaultValue: 12, min: 0, max: 36, step: 0.1, unit: 'px' },
+    leftInset: { label: '左边距', defaultValue: 12, min: 0, max: 64, step: 1, unit: 'px' },
+    rightInset: { label: '右边距', defaultValue: 12, min: 0, max: 64, step: 1, unit: 'px' },
+};
+
+const READING_PALETTES = {
+    day: {
+        paper: '#f7f3e9', ink: '#28231d', emphasis: '#594b3e',
+        quotation: '#70492b', quotePaper: '#efe6d8', link: '#215477',
+        highlight: '#f3dda1', highlightInk: '#2b251c',
+    },
+    night: {
+        paper: '#1d222c', ink: '#e6e9ef', emphasis: '#bec6d5',
+        quotation: '#edcb95', quotePaper: '#292f3a', link: '#9bcaf3',
+        highlight: '#564721', highlightInk: '#fff0c7',
+    },
 };
 
 const BASE = {
     enabled: true,
+    colorMode: 'theme',
     font: 'theme',
     customFont: '',
     fontSize: null,
     letterSpacing: null,
     lineHeight: null,
     paragraphGap: null,
+    leftInset: null,
+    rightInset: null,
     indent: 'theme',
     alignment: 'theme',
 };
@@ -26,6 +44,7 @@ const BASE = {
 export function normalizeSettings(raw = {}) {
     const settings = { ...BASE };
     settings.enabled = raw?.enabled !== false;
+    if (raw?.colorMode === 'day' || raw?.colorMode === 'night') settings.colorMode = raw.colorMode;
     if (typeof raw?.font === 'string' && (raw.font === 'custom' || Object.hasOwn(FONT_STACKS, raw.font))) {
         settings.font = raw.font;
     }
@@ -122,6 +141,15 @@ export function buildReadingCss(settings, useLayer) {
         add(paragraphs, 'margin-block: 0 !important;');
         add(roots.map(root => prose(root, 'p + p')), `margin-block-start: ${settings.paragraphGap}px !important;`);
     }
+    if (settings.leftInset !== null || settings.rightInset !== null) {
+        add(roots, 'box-sizing: border-box !important;');
+    }
+    if (settings.leftInset !== null) {
+        add(roots, `padding-left: ${settings.leftInset}px !important;`);
+    }
+    if (settings.rightInset !== null) {
+        add(roots, `padding-right: ${settings.rightInset}px !important;`);
+    }
     if (settings.indent !== 'theme') {
         const indent = settings.indent === 'two' ? '2em' : '0';
         add(roots, 'text-indent: 0 !important;');
@@ -132,6 +160,17 @@ export function buildReadingCss(settings, useLayer) {
     }
     if (settings.alignment !== 'theme') {
         add([...roots, ...blocks], `text-align: ${settings.alignment} !important;`);
+    }
+    const palette = READING_PALETTES[settings.colorMode];
+    if (palette) {
+        add(roots, `background-color: ${palette.paper} !important; background-image: none !important; color: ${palette.ink} !important;`);
+        add(text, 'color: inherit !important;');
+        add(roots.map(root => prose(root, 'em, i')), `color: ${palette.emphasis} !important;`);
+        add(roots.map(root => prose(root, 'q')), `color: ${palette.quotation} !important;`);
+        add(roots.map(root => prose(root, 'blockquote')),
+            `color: ${palette.quotation} !important; border-color: ${palette.quotation} !important; background-color: ${palette.quotePaper} !important;`);
+        add(roots.map(root => prose(root, 'a')), `color: ${palette.link} !important;`);
+        add(roots.map(root => prose(root, 'mark')), `background-color: ${palette.highlight} !important; color: ${palette.highlightInk} !important;`);
     }
     if (!rules.length) return '';
     const css = rules.join('\n');
