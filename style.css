@@ -1,0 +1,148 @@
+#extensionsMenu #tt-reading-layout-menu-entry {
+    width: 100%;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+}
+
+#extensionsMenu #tt-reading-layout-menu-entry:hover,
+#extensionsMenu #tt-reading-layout-menu-entry:focus-visible {
+    background-color: var(--white20a, rgba(128, 128, 128, 0.2));
+}
+
+.tt-reading-layout-panel {
+    --tt-reading-border: var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.45));
+    display: grid;
+    gap: 0.9rem;
+    min-width: 0;
+    text-align: start;
+}
+
+.tt-reading-layout-panel .tt-reading-header,
+.tt-reading-layout-panel .tt-reading-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.tt-reading-layout-panel .tt-reading-header {
+    justify-content: space-between;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--tt-reading-border);
+}
+
+.tt-reading-layout-panel .tt-reading-header h3 {
+    margin: 0;
+}
+
+.tt-reading-layout-panel .tt-reading-controls {
+    display: grid;
+    gap: 0.75rem;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.tt-reading-layout-panel .tt-reading-controls:disabled {
+    opacity: 0.65;
+}
+
+.tt-reading-layout-panel .tt-reading-select {
+    display: grid;
+    gap: 0.3rem;
+    min-width: 0;
+}
+
+.tt-reading-layout-panel .tt-reading-select[hidden] {
+    display: none;
+}
+
+.tt-reading-layout-panel .tt-reading-select select,
+.tt-reading-layout-panel .tt-reading-select input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+.tt-reading-layout-panel .tt-reading-sliders,
+.tt-reading-layout-panel .tt-reading-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 0.55rem;
+}
+
+.tt-reading-layout-panel .tt-reading-slider {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid var(--tt-reading-border);
+    border-radius: 0.55rem;
+}
+
+.tt-reading-layout-panel .tt-reading-field-label {
+    font-weight: 600;
+}
+
+.tt-reading-layout-panel .tt-reading-override {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.tt-reading-layout-panel .tt-reading-slider output {
+    grid-column: 2;
+    font-size: 0.9em;
+    font-variant-numeric: tabular-nums;
+}
+
+.tt-reading-layout-panel .tt-reading-slider input[type="range"] {
+    box-sizing: border-box;
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 1.65rem;
+    margin: 0;
+}
+
+.tt-reading-layout-panel .tt-reading-slider input[type="range"]:disabled {
+    opacity: 0.4;
+}
+
+.tt-reading-layout-panel .tt-reading-actions .menu_button {
+    min-height: 2rem;
+    margin: 0;
+    padding-inline: 0.7rem;
+}
+
+.tt-reading-layout-panel .tt-reading-preview {
+    min-width: 0;
+    margin: 0;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--tt-reading-border);
+    border-radius: 0.55rem;
+}
+
+.tt-reading-layout-panel .tt-reading-preview figcaption {
+    margin-block-end: 0.45rem;
+    font-size: 0.85em;
+}
+
+#tt-reading-layout-preview {
+    overflow-wrap: anywhere;
+    line-height: 1.6;
+}
+
+#tt-reading-layout-preview p {
+    margin: 0;
+}
+
+#tt-reading-layout-preview p + p {
+    margin-block-start: 0.5em;
+}
