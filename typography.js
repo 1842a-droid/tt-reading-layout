@@ -5,10 +5,10 @@ export const FONT_STACKS = {
 };
 
 export const RANGES = {
-    fontSize: { label: '字号', defaultValue: 17, min: 12, max: 36, step: 1, unit: 'px' },
-    letterSpacing: { label: '字间距', defaultValue: 0, min: -1, max: 4, step: 0.1, unit: 'px' },
-    lineHeight: { label: '行间距', defaultValue: 1.8, min: 1.2, max: 2.6, step: 0.05, unit: '' },
-    paragraphGap: { label: '段间距', defaultValue: 12, min: 0, max: 36, step: 1, unit: 'px' },
+    fontSize: { label: '字号', defaultValue: 17, min: 12, max: 36, step: 0.1, unit: 'px' },
+    letterSpacing: { label: '字间距', defaultValue: 0, min: -1, max: 4, step: 0.01, unit: 'px' },
+    lineHeight: { label: '行距', defaultValue: 1.8, min: 1.2, max: 2.6, step: 0.01, unit: '倍' },
+    paragraphGap: { label: '段间距', defaultValue: 12, min: 0, max: 36, step: 0.1, unit: 'px' },
 };
 
 const BASE = {
@@ -55,6 +55,25 @@ export function comfortableSettings() {
         indent: 'two',
         alignment: 'start',
     };
+}
+
+export const PRESET_NAME_LENGTH = 40;
+
+export function normalizePresetName(name) {
+    return typeof name === 'string' ? name.trim().slice(0, PRESET_NAME_LENGTH) : '';
+}
+
+export function normalizePresets(raw) {
+    if (!Array.isArray(raw)) return [];
+    const names = new Set();
+    const presets = [];
+    for (const item of raw) {
+        const name = normalizePresetName(item?.name);
+        if (!name || names.has(name) || !item?.settings || typeof item.settings !== 'object') continue;
+        names.add(name);
+        presets.push({ name, settings: normalizeSettings(item.settings) });
+    }
+    return presets;
 }
 
 const MESSAGE = '#chat .mes[mesid]:not([is_system="true"]) .mes_text';

@@ -1,14 +1,19 @@
 import { ensureExtensionsUiReady, extension_settings, showHideExtensionsMenu } from '/scripts/extensions.js';
+import { makeKeyboardInteractable } from '/scripts/keyboard.js';
 import { CHAT_LAYOUT_CHANGED_EVENT } from '/scripts/power-user.js';
-import { Popup, POPUP_TYPE } from '/scripts/popup.js';
+import { Popup, PopupUtils, POPUP_RESULT, POPUP_TYPE } from '/scripts/popup.js';
 import { saveSettingsDebounced } from '/script.js';
-import { buildReadingCss, comfortableSettings, normalizeSettings, RANGES } from './typography.js';
+import {
+    buildReadingCss, comfortableSettings, normalizePresetName, normalizePresets,
+    normalizeSettings, PRESET_NAME_LENGTH, RANGES,
+} from './typography.js';
 
 const KEY = 'tt-reading-layout';
 const ENTRY_ID = 'tt-reading-layout-menu-entry';
 let entry;
 let stylesheet;
 let settings;
+let presets;
 let popup;
 let layoutTimer;
 
@@ -22,20 +27,30 @@ function applyTypography() {
 
 function updateSettings(next) {
     settings = normalizeSettings(next);
-    extension_settings[KEY] = settings;
     applyTypography();
+    savePreferences();
+}
+
+function savePreferences() {
+    extension_settings[KEY] = { ...settings, presets };
     saveSettingsDebounced();
 }
 
-function makeSlider(key, { label, defaultValue, min, max, step }) {
+function makeMetricRow(key, { label, min, max, step, unit }) {
     return `
-        <div class="tt-reading-slider">
-            <label class="tt-reading-field-label" for="tt-reading-${key}">${label}</label>
-            <output data-value-for="${key}" for="tt-reading-${key}"></output>
-            <label class="tt-reading-override">
-                <input type="checkbox" data-override="${key}" aria-label="自定义${label}"> 自定义
-            </label>
-            <input id="tt-reading-${key}" type="range" name="${key}" min="${min}" max="${max}" step="${step}" value="${defaultValue}">
+        <div class="tt-reading-row tt-reading-metric">
+            <div class="tt-reading-caption">
+                <label class="tt-reading-label" for="tt-reading-${key}">${label}</label>
+                <label class="tt-reading-follow">
+                    <input type="checkbox" aria-label="${label}跟随主题"> 主题
+                </label>
+            </div>
+            <input type="range" min="${min}" max="${max}" step="${step}" aria-label="调整${label}">
+            <div class="tt-reading-number">
+                <input class="text_pole" id="tt-reading-${key}" name="${key}" type="number" inputmode="decimal"
+                    min="${min}" max="${max}" step="${step}" placeholder="主题">
+                <span aria-hidden="true">${unit}</span>
+            </div>
         </div>`;
 }
 
@@ -45,11 +60,20 @@ function createPanel() {
     panel.innerHTML = `
         <header class="tt-reading-header">
             <h3 id="tt-reading-layout-title">阅读排版</h3>
-            <label class="tt-reading-override"><input type="checkbox" name="enabled"> 启用</label>
+            <label class="tt-reading-toggle"><input type="checkbox" name="enabled"> 启用</label>
         </header>
-        <fieldset class="tt-reading-controls">
-            <label class="tt-reading-select">
-                字体
+        <section class="tt-reading-card tt-reading-presets" aria-labelledby="tt-reading-presets-title">
+            <h4 id="tt-reading-presets-title">排版方案</h4>
+            <select aria-label="已保存的排版方案"></select>
+            <div class="tt-reading-actions">
+                <button type="button" class="menu_button" data-action="apply">应用</button>
+                <button type="button" class="menu_button" data-action="save">保存当前方案</button>
+                <button type="button" class="menu_button" data-action="delete">删除</button>
+            </div>
+        </section>
+        <fieldset class="tt-reading-card tt-reading-controls" aria-label="正文排版">
+            <label class="tt-reading-row">
+                <span class="tt-reading-label">字体</span>
                 <select name="font">
                     <option value="theme">跟随主题</option>
                     <option value="sans">系统黑体</option>
@@ -58,37 +82,33 @@ function createPanel() {
                     <option value="custom">本机字体</option>
                 </select>
             </label>
-            <label class="tt-reading-select tt-reading-custom-font" hidden>
-                本机字体名称
+            <label class="tt-reading-row tt-reading-custom-font" hidden>
+                <span class="tt-reading-label">字体名称</span>
                 <input class="text_pole" name="customFont" type="text" maxlength="100" placeholder="例如：思源宋体" autocomplete="off">
             </label>
-            <div class="tt-reading-sliders">
-                ${Object.entries(RANGES).map(([key, range]) => makeSlider(key, range)).join('')}
-            </div>
-            <div class="tt-reading-options">
-                <label class="tt-reading-select">
-                    首行缩进
-                    <select name="indent">
-                        <option value="theme">跟随主题</option>
-                        <option value="none">不缩进</option>
-                        <option value="two">空两个汉字</option>
-                    </select>
-                </label>
-                <label class="tt-reading-select">
-                    正文对齐
-                    <select name="alignment">
-                        <option value="theme">跟随主题</option>
-                        <option value="start">左对齐</option>
-                        <option value="justify">两端对齐</option>
-                    </select>
-                </label>
-            </div>
+            ${Object.entries(RANGES).map(([key, range]) => makeMetricRow(key, range)).join('')}
+            <label class="tt-reading-row">
+                <span class="tt-reading-label">首行缩进</span>
+                <select name="indent">
+                    <option value="theme">跟随主题</option>
+                    <option value="none">不缩进</option>
+                    <option value="two">空两个汉字</option>
+                </select>
+            </label>
+            <label class="tt-reading-row">
+                <span class="tt-reading-label">正文对齐</span>
+                <select name="alignment">
+                    <option value="theme">跟随主题</option>
+                    <option value="start">左对齐</option>
+                    <option value="justify">两端对齐</option>
+                </select>
+            </label>
         </fieldset>
         <div class="tt-reading-actions">
             <button type="button" class="menu_button" data-action="comfortable">舒适排版</button>
             <button type="button" class="menu_button" data-action="reset">全部跟随主题</button>
         </div>
-        <figure class="tt-reading-preview">
+        <figure class="tt-reading-card tt-reading-preview">
             <figcaption>即时预览</figcaption>
             <div id="tt-reading-layout-preview">
                 <p>雨落在窗台上。她翻过一页书，听见楼下有人把自行车推过积水的石板路。</p>
@@ -99,62 +119,140 @@ function createPanel() {
     const control = name => panel.querySelector(`[name="${name}"]`);
     const fieldset = panel.querySelector('fieldset');
     const customLabel = panel.querySelector('.tt-reading-custom-font');
-    const readouts = Object.entries(RANGES).map(([key, range]) => ({
-        key,
-        range,
-        slider: control(key),
-        override: panel.querySelector(`[data-override="${key}"]`),
-        output: panel.querySelector(`[data-value-for="${key}"]`),
-    }));
+    const presetSelect = panel.querySelector('.tt-reading-presets select');
+    const action = name => panel.querySelector(`button[data-action="${name}"]`);
+    const metrics = Object.entries(RANGES).map(([key, range]) => {
+        const number = control(key);
+        const row = number.closest('.tt-reading-metric');
+        return {
+            key, range, number,
+            slider: row.querySelector('input[type="range"]'),
+            follow: row.querySelector('input[type="checkbox"]'),
+        };
+    });
+
+    function syncMetric({ key, range, number, slider, follow }, typing = false) {
+        const value = settings[key];
+        follow.checked = value === null;
+        slider.value = value ?? range.defaultValue;
+        slider.setAttribute('aria-valuetext', value === null ? '跟随主题' : `${value}${range.unit}`);
+        if (!typing) number.value = value ?? '';
+    }
 
     function syncControls() {
         control('enabled').checked = settings.enabled;
         fieldset.disabled = !settings.enabled;
         for (const key of ['font', 'customFont', 'indent', 'alignment']) control(key).value = settings[key];
         customLabel.hidden = settings.font !== 'custom';
-        for (const { key, range, slider, override, output } of readouts) {
-            const value = settings[key];
-            override.checked = value !== null;
-            slider.disabled = value === null;
-            slider.value = value ?? range.defaultValue;
-            const display = value === null ? '跟随主题' : `${value}${range.unit}`;
-            output.value = display;
-            slider.setAttribute('aria-valuetext', display);
-        }
+        for (const metric of metrics) syncMetric(metric);
     }
 
-    panel.addEventListener('input', event => {
-        const input = event.target;
-        const overrideKey = input.dataset.override;
-        if (input === control('customFont')) {
-            // Leave the typed text visible so spaces can be entered inside a font name.
-            updateSettings({ ...settings, customFont: input.value });
-            return;
-        }
-        if (overrideKey) {
-            const value = input.checked ? Number(control(overrideKey).value) : null;
-            updateSettings({ ...settings, [overrideKey]: value });
-        } else {
-            let value = input.value;
-            if (input.type === 'checkbox') value = input.checked;
-            if (input.type === 'range') value = input.valueAsNumber;
-            updateSettings({ ...settings, [input.name]: value });
-        }
-        syncControls();
-    });
+    for (const key of ['enabled', 'font', 'customFont', 'indent', 'alignment']) {
+        const input = control(key);
+        input.addEventListener('input', () => {
+            const value = key === 'enabled' ? input.checked : input.value;
+            updateSettings({ ...settings, [key]: value });
+            // Keep the caret in place while typing a font name.
+            if (key !== 'customFont') syncControls();
+        });
+    }
 
-    panel.addEventListener('click', event => {
-        const action = event.target.closest('button[data-action]')?.dataset.action;
-        if (!action) return;
-        if (action === 'comfortable') {
+    for (const metric of metrics) {
+        const { key, range, number, slider, follow } = metric;
+        function setValue(value, typing = false) {
+            if (value !== settings[key]) updateSettings({ ...settings, [key]: value });
+            syncMetric(metric, typing);
+        }
+        slider.addEventListener('input', () => setValue(slider.valueAsNumber));
+        follow.addEventListener('change', () => setValue(follow.checked ? null : range.defaultValue));
+        number.addEventListener('input', () => {
+            if (number.validity.valid && Number.isFinite(number.valueAsNumber)) setValue(number.valueAsNumber, true);
+        });
+        number.addEventListener('blur', () => {
+            if (Number.isFinite(number.valueAsNumber)) setValue(number.valueAsNumber);
+            else syncMetric(metric);
+        });
+        number.addEventListener('keydown', event => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            event.stopPropagation();
+            number.blur();
+        });
+    }
+
+    function syncPresetActions() {
+        action('apply').disabled = !presetSelect.value;
+        action('delete').disabled = !presetSelect.value;
+    }
+
+    function showPresets(selected = '') {
+        const placeholder = new Option(presets.length ? '选择已保存的方案' : '暂无已保存的方案', '');
+        presetSelect.replaceChildren(placeholder, ...presets.map(preset => new Option(preset.name, preset.name)));
+        presetSelect.value = selected;
+        syncPresetActions();
+    }
+
+    const presetActions = {
+        apply() {
+            const preset = presets.find(item => item.name === presetSelect.value);
+            if (!preset) return;
+            updateSettings({ ...preset.settings, enabled: settings.enabled });
+            syncControls();
+        },
+        async save() {
+            const input = await PopupUtils.input('保存排版方案', '输入方案名称。使用已有名称可覆盖原方案。', presetSelect.value, {
+                okButton: '保存',
+                cancelButton: '取消',
+                onOpen: dialog => { dialog.mainInput.maxLength = PRESET_NAME_LENGTH; },
+            });
+            if (input === null) return;
+            const name = normalizePresetName(input);
+            if (!name) {
+                window.toastr?.warning?.('请输入方案名称');
+                return;
+            }
+            const index = presets.findIndex(item => item.name === name);
+            if (index !== -1) {
+                const result = await PopupUtils.confirm('覆盖同名方案', '用当前排版替换已保存的方案？');
+                if (result !== POPUP_RESULT.AFFIRMATIVE) return;
+            }
+            presets = [...presets];
+            presets[index === -1 ? presets.length : index] = { name, settings: { ...settings } };
+            savePreferences();
+            showPresets(name);
+        },
+        async delete() {
+            const name = presetSelect.value;
+            if (!name) return;
+            const result = await PopupUtils.confirm('删除排版方案', '确定删除选中的排版方案？');
+            if (result !== POPUP_RESULT.AFFIRMATIVE) return;
+            presets = presets.filter(item => item.name !== name);
+            savePreferences();
+            showPresets();
+        },
+        comfortable() {
             updateSettings({ ...comfortableSettings(), customFont: settings.customFont });
-        } else {
+            syncControls();
+        },
+        reset() {
             updateSettings({ ...normalizeSettings(), enabled: settings.enabled });
-        }
-        syncControls();
-    });
+            syncControls();
+        },
+    };
 
+    presetSelect.addEventListener('change', syncPresetActions);
+    for (const [name, run] of Object.entries(presetActions)) {
+        action(name).addEventListener('click', async () => {
+            try {
+                await run();
+            } catch (error) {
+                console.error('[阅读排版]', error);
+                window.toastr?.error?.('阅读排版操作失败');
+            }
+        });
+    }
     syncControls();
+    showPresets();
     return panel;
 }
 
@@ -180,18 +278,22 @@ export async function activate() {
     if (entry?.isConnected) return;
     const menu = document.getElementById('extensionsMenu');
     if (!menu) throw new Error('阅读排版无法找到魔法棒菜单');
-    settings = normalizeSettings(extension_settings[KEY]);
+    const saved = extension_settings[KEY];
+    settings = normalizeSettings(saved);
+    presets = normalizePresets(saved?.presets);
     stylesheet = document.createElement('style');
     stylesheet.id = 'tt-reading-layout-overrides';
     document.head.append(stylesheet);
     applyTypography();
 
-    entry = document.createElement('button');
-    entry.type = 'button';
+    entry = document.createElement('div');
     entry.id = ENTRY_ID;
     entry.className = 'list-group-item flex-container flexGap5';
-    const icon = document.createElement('i');
-    icon.className = 'fa-fw fa-solid fa-book-open extensionsMenuExtensionButton';
+    entry.setAttribute('role', 'button');
+    entry.setAttribute('aria-haspopup', 'dialog');
+    makeKeyboardInteractable(entry);
+    const icon = document.createElement('div');
+    icon.className = 'fa-solid fa-book-open extensionsMenuExtensionButton';
     icon.setAttribute('aria-hidden', 'true');
     const label = document.createElement('span');
     label.textContent = '阅读排版';

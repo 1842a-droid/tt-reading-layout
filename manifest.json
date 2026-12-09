@@ -1,12 +1,12 @@
 {
     "display_name": "阅读排版",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "在魔法棒中统一设置聊天正文的字体、字号、字距、行距、段距和首行缩进。",
     "loading_order": 120,
     "requires": [],
     "optional": [],
-    "js": "index.js",
-    "css": "style.css",
+    "js": "index.js?v=1.1.0",
+    "css": "style.css?v=1.1.0",
     "auto_update": false,
     "hooks": {
         "activate": "activate",
