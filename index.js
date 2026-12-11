@@ -51,29 +51,76 @@ async function savePresets(next) {
 
 function makeMetricRow(key, { label, min, max, step, unit }) {
     return `
-        <div class="tt-reading-row tt-reading-metric">
+        <div class="tt-reading-metric">
             <div class="tt-reading-caption">
                 <label class="tt-reading-label" for="tt-reading-${key}">${label}</label>
                 <label class="tt-reading-follow">
                     <input type="checkbox" aria-label="${label}跟随主题"> 主题
                 </label>
+                <div class="tt-reading-number">
+                    <input class="text_pole" id="tt-reading-${key}" name="${key}" type="number" inputmode="decimal"
+                        min="${min}" max="${max}" step="${step}" placeholder="主题">
+                    <span aria-hidden="true">${unit}</span>
+                </div>
             </div>
             <input type="range" min="${min}" max="${max}" step="${step}" aria-label="调整${label}">
-            <div class="tt-reading-number">
-                <input class="text_pole" id="tt-reading-${key}" name="${key}" type="number" inputmode="decimal"
-                    min="${min}" max="${max}" step="${step}" placeholder="主题">
-                <span aria-hidden="true">${unit}</span>
-            </div>
         </div>`;
+}
+
+function enableFineDragging(slider, { min, max }) {
+    const dragSpeed = 0.72;
+    const valueSpan = max - min;
+    let drag;
+
+    function moveSlider(value) {
+        const previous = slider.valueAsNumber;
+        slider.valueAsNumber = Math.max(min, Math.min(max, value));
+        if (slider.valueAsNumber !== previous) slider.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    slider.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0 || slider.matches(':disabled')) return;
+        event.preventDefault();
+        slider.focus({ preventScroll: true });
+        const bounds = slider.getBoundingClientRect();
+        const thumbSize = parseFloat(getComputedStyle(slider).getPropertyValue('--tt-reading-thumb-size'));
+        const inset = Number.isFinite(thumbSize) ? thumbSize / 2 : 5;
+        drag = {
+            id: event.pointerId,
+            startX: event.clientX,
+            startValue: slider.valueAsNumber,
+            trackStart: bounds.left + inset,
+            trackWidth: Math.max(1, bounds.width - 2 * inset),
+            moved: false,
+        };
+        slider.setPointerCapture(event.pointerId);
+    });
+    slider.addEventListener('pointermove', event => {
+        if (drag?.id !== event.pointerId) return;
+        const delta = event.clientX - drag.startX;
+        if (!drag.moved && Math.abs(delta) < 3) return;
+        drag.moved = true;
+        moveSlider(drag.startValue + delta * dragSpeed * valueSpan / drag.trackWidth);
+    });
+    slider.addEventListener('pointerup', event => {
+        if (drag?.id !== event.pointerId || drag.moved) return;
+        // Tap anywhere on the rail for a direct adjustment. A tap on the handle leaves it in place.
+        const offset = event.clientX - drag.trackStart;
+        const thumbOffset = (drag.startValue - min) / valueSpan * drag.trackWidth;
+        if (Math.abs(offset - thumbOffset) > 10) moveSlider(min + offset * valueSpan / drag.trackWidth);
+    });
+    slider.addEventListener('lostpointercapture', event => {
+        if (drag?.id === event.pointerId) drag = undefined;
+    });
 }
 
 function createPanel() {
     const panel = document.createElement('section');
     panel.className = 'tt-reading-layout-panel';
     panel.innerHTML = `
-        <header class="tt-reading-header">
-            <h3 id="tt-reading-layout-title">阅读排版</h3>
-            <div class="tt-reading-header-actions">
+        <div class="tt-reading-top">
+            <header class="tt-reading-header">
+                <h3 id="tt-reading-layout-title"><i class="fa-solid fa-book-open" aria-hidden="true"></i> 阅读排版</h3>
                 <div class="tt-reading-modes" role="group" aria-label="正文日夜模式">
                     <button type="button" class="tt-reading-mode" data-mode="day" aria-label="日间模式" title="日间模式">
                         <i class="fa-solid fa-sun" aria-hidden="true"></i>
@@ -82,62 +129,78 @@ function createPanel() {
                         <i class="fa-solid fa-moon" aria-hidden="true"></i>
                     </button>
                 </div>
-                <label class="tt-reading-toggle"><input type="checkbox" name="enabled"> 启用</label>
+            </header>
+            <div class="tt-reading-tabs" role="tablist" aria-label="阅读排版页面">
+                <button type="button" id="tt-reading-layout-tab" role="tab" data-page="layout"
+                    aria-controls="tt-reading-page-layout" aria-selected="true">排版</button>
+                <button type="button" id="tt-reading-presets-tab" role="tab" data-page="presets"
+                    aria-controls="tt-reading-page-presets" aria-selected="false" tabindex="-1">方案</button>
             </div>
-        </header>
-        <section class="tt-reading-card tt-reading-presets" aria-labelledby="tt-reading-presets-title">
-            <h4 id="tt-reading-presets-title">排版方案</h4>
-            <select aria-label="已保存的排版方案"></select>
-            <div class="tt-reading-actions">
-                <button type="button" class="menu_button" data-action="apply">应用</button>
-                <button type="button" class="menu_button" data-action="save">保存当前方案</button>
-                <button type="button" class="menu_button" data-action="delete">删除</button>
-            </div>
-        </section>
-        <fieldset class="tt-reading-card tt-reading-controls" aria-label="正文排版">
-            <label class="tt-reading-row">
-                <span class="tt-reading-label">字体</span>
-                <select name="font">
-                    <option value="theme">跟随主题</option>
-                    <option value="sans">系统黑体</option>
-                    <option value="serif">宋体 / 衬线</option>
-                    <option value="kai">楷体</option>
-                    <option value="custom">本机字体</option>
-                </select>
-            </label>
-            <label class="tt-reading-row tt-reading-custom-font" hidden>
-                <span class="tt-reading-label">字体名称</span>
-                <input class="text_pole" name="customFont" type="text" maxlength="100" placeholder="例如：思源宋体" autocomplete="off">
-            </label>
-            ${Object.entries(RANGES).map(([key, range]) => makeMetricRow(key, range)).join('')}
-            <label class="tt-reading-row">
-                <span class="tt-reading-label">首行缩进</span>
-                <select name="indent">
-                    <option value="theme">跟随主题</option>
-                    <option value="none">不缩进</option>
-                    <option value="two">空两个汉字</option>
-                </select>
-            </label>
-            <label class="tt-reading-row">
-                <span class="tt-reading-label">正文对齐</span>
-                <select name="alignment">
-                    <option value="theme">跟随主题</option>
-                    <option value="start">左对齐</option>
-                    <option value="justify">两端对齐</option>
-                </select>
-            </label>
-        </fieldset>
-        <div class="tt-reading-actions">
-            <button type="button" class="menu_button" data-action="comfortable">舒适排版</button>
-            <button type="button" class="menu_button" data-action="reset">全部跟随主题</button>
         </div>
-        <figure class="tt-reading-card tt-reading-preview">
-            <figcaption>即时预览</figcaption>
-            <div id="tt-reading-layout-preview">
-                <p>雨落在窗台上。她翻过一页书，听见楼下有人把自行车推过积水的石板路。</p>
-                <p><q>今晚就读到这里吧。</q>她夹好书签，伸手关了灯。</p>
+        <div class="tt-reading-page" id="tt-reading-page-layout" role="tabpanel" aria-labelledby="tt-reading-layout-tab">
+            <div class="tt-reading-card">
+                <label class="tt-reading-toggle">
+                    <span>启用排版</span><input type="checkbox" name="enabled" role="switch">
+                </label>
             </div>
-        </figure>`;
+            <fieldset class="tt-reading-card tt-reading-controls" aria-labelledby="tt-reading-controls-title">
+                <h4 id="tt-reading-controls-title" class="tt-reading-card-title">正文排版</h4>
+                <label class="tt-reading-row">
+                    <span class="tt-reading-label">字体</span>
+                    <select name="font">
+                        <option value="theme">跟随主题</option>
+                        <option value="sans">系统黑体</option>
+                        <option value="serif">宋体 / 衬线</option>
+                        <option value="kai">楷体</option>
+                        <option value="custom">本机字体</option>
+                    </select>
+                </label>
+                <label class="tt-reading-row tt-reading-custom-font" hidden>
+                    <span class="tt-reading-label">字体名称</span>
+                    <input class="text_pole" name="customFont" type="text" maxlength="100" placeholder="例如：思源宋体" autocomplete="off">
+                </label>
+                ${Object.entries(RANGES).map(([key, range]) => makeMetricRow(key, range)).join('')}
+                <label class="tt-reading-row">
+                    <span class="tt-reading-label">首行缩进</span>
+                    <select name="indent">
+                        <option value="theme">跟随主题</option>
+                        <option value="none">不缩进</option>
+                        <option value="two">空两个汉字</option>
+                    </select>
+                </label>
+                <label class="tt-reading-row">
+                    <span class="tt-reading-label">正文对齐</span>
+                    <select name="alignment">
+                        <option value="theme">跟随主题</option>
+                        <option value="start">左对齐</option>
+                        <option value="justify">两端对齐</option>
+                    </select>
+                </label>
+            </fieldset>
+            <div class="tt-reading-actions">
+                <button type="button" class="menu_button" data-action="comfortable">舒适排版</button>
+                <button type="button" class="menu_button" data-action="reset">全部跟随主题</button>
+            </div>
+            <figure class="tt-reading-card tt-reading-preview">
+                <figcaption class="tt-reading-card-title">即时预览</figcaption>
+                <div id="tt-reading-layout-preview">
+                    <p>雨落在窗台上。她翻过一页书，听见楼下有人把自行车推过积水的石板路。</p>
+                    <p><q>今晚就读到这里吧。</q>她夹好书签，伸手关了灯。</p>
+                </div>
+            </figure>
+        </div>
+        <div class="tt-reading-page" id="tt-reading-page-presets" role="tabpanel" aria-labelledby="tt-reading-presets-tab" hidden>
+            <section class="tt-reading-card tt-reading-presets" aria-labelledby="tt-reading-presets-title">
+                <h4 id="tt-reading-presets-title" class="tt-reading-card-title">排版方案</h4>
+                <select aria-label="已保存的排版方案"></select>
+                <div class="tt-reading-actions">
+                    <button type="button" class="menu_button" data-action="save">保存当前方案</button>
+                    <button type="button" class="menu_button" data-action="apply">应用</button>
+                    <button type="button" class="menu_button" data-action="delete">删除</button>
+                </div>
+            </section>
+        </div>
+    `;
 
     const control = name => panel.querySelector(`[name="${name}"]`);
     const fieldset = panel.querySelector('fieldset');
@@ -145,6 +208,30 @@ function createPanel() {
     const presetSelect = panel.querySelector('.tt-reading-presets select');
     const action = name => panel.querySelector(`button[data-action="${name}"]`);
     const modeButtons = panel.querySelectorAll('button[data-mode]');
+    const tabs = [...panel.querySelectorAll('[role="tab"]')];
+
+    function showPage(activeTab) {
+        for (const tab of tabs) {
+            const selected = tab === activeTab;
+            tab.setAttribute('aria-selected', String(selected));
+            tab.tabIndex = selected ? 0 : -1;
+            panel.querySelector(`#tt-reading-page-${tab.dataset.page}`).hidden = !selected;
+        }
+    }
+
+    for (const tab of tabs) {
+        tab.addEventListener('click', () => showPage(tab));
+        tab.addEventListener('keydown', event => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            let target = tabs.find(other => other !== tab);
+            if (event.key === 'Home') target = tabs[0];
+            if (event.key === 'End') target = tabs.at(-1);
+            showPage(target);
+            target.focus();
+        });
+    }
+
     let editingPresets = false;
     const metrics = Object.entries(RANGES).map(([key, range]) => {
         const number = control(key);
@@ -160,6 +247,8 @@ function createPanel() {
         const value = settings[key];
         follow.checked = value === null;
         slider.value = value ?? range.defaultValue;
+        const progress = (slider.valueAsNumber - range.min) / (range.max - range.min) * 100;
+        slider.style.setProperty('--tt-reading-range-progress', `${progress}%`);
         slider.setAttribute('aria-valuetext', value === null ? '跟随主题' : `${value}${range.unit}`);
         if (!typing) number.value = value ?? '';
     }
@@ -204,6 +293,7 @@ function createPanel() {
             syncMetric(metric, typing);
         }
         slider.addEventListener('input', () => setValue(slider.valueAsNumber));
+        enableFineDragging(slider, range);
         follow.addEventListener('change', () => setValue(follow.checked ? null : range.defaultValue));
         number.addEventListener('input', () => {
             if (number.validity.valid && Number.isFinite(number.valueAsNumber)) setValue(number.valueAsNumber, true);
