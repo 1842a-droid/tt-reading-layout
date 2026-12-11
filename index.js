@@ -6,7 +6,7 @@ import { saveSettings, saveSettingsDebounced } from '/script.js';
 import {
     buildReadingCss, comfortableSettings, normalizePresetName, normalizePresets,
     normalizeSettings, PRESET_NAME_LENGTH, RANGES,
-} from './typography.js';
+} from './typography.js?v=1.2.2';
 
 const KEY = 'tt-reading-layout';
 const ENTRY_ID = 'tt-reading-layout-menu-entry';
@@ -14,6 +14,7 @@ let entry;
 let stylesheet;
 let settings;
 let presets;
+let panelTheme;
 let popup;
 let layoutTimer;
 
@@ -33,7 +34,7 @@ function updateSettings(next) {
 }
 
 function syncPreferences() {
-    extension_settings[KEY] = { ...settings, presets };
+    extension_settings[KEY] = { ...settings, presets, panelTheme };
 }
 
 async function savePresets(next) {
@@ -121,7 +122,7 @@ function createPanel() {
         <div class="tt-reading-top">
             <header class="tt-reading-header">
                 <h3 id="tt-reading-layout-title"><i class="fa-solid fa-book-open" aria-hidden="true"></i> 阅读排版</h3>
-                <div class="tt-reading-modes" role="group" aria-label="正文日夜模式">
+                <div class="tt-reading-modes" role="group" aria-label="面板日夜模式">
                     <button type="button" class="tt-reading-mode" data-mode="day" aria-label="日间模式" title="日间模式">
                         <i class="fa-solid fa-sun" aria-hidden="true"></i>
                     </button>
@@ -256,23 +257,26 @@ function createPanel() {
     function syncControls() {
         control('enabled').checked = settings.enabled;
         fieldset.disabled = !settings.enabled;
-        for (const button of modeButtons) {
-            const selected = settings.colorMode === button.dataset.mode;
-            const label = button.getAttribute('aria-label');
-            button.disabled = !settings.enabled;
-            button.setAttribute('aria-pressed', String(selected));
-            button.title = selected ? `${label}，再点一次跟随主题` : label;
-        }
         for (const key of ['font', 'customFont', 'indent', 'alignment']) control(key).value = settings[key];
         customLabel.hidden = settings.font !== 'custom';
         for (const metric of metrics) syncMetric(metric);
     }
 
+    function syncPanelTheme() {
+        const dialog = panel.closest('dialog');
+        if (dialog) dialog.dataset.panelTheme = panelTheme;
+        for (const button of modeButtons) {
+            button.setAttribute('aria-pressed', String(panelTheme === button.dataset.mode));
+        }
+    }
+
     for (const button of modeButtons) {
         button.addEventListener('click', () => {
-            const mode = button.dataset.mode;
-            updateSettings({ ...settings, colorMode: settings.colorMode === mode ? 'theme' : mode });
-            syncControls();
+            if (panelTheme === button.dataset.mode) return;
+            panelTheme = button.dataset.mode;
+            syncPanelTheme();
+            syncPreferences();
+            saveSettingsDebounced();
         });
     }
 
@@ -365,7 +369,6 @@ function createPanel() {
             updateSettings({
                 ...comfortableSettings(),
                 customFont: settings.customFont,
-                colorMode: settings.colorMode,
                 leftInset: settings.leftInset,
                 rightInset: settings.rightInset,
             });
@@ -398,6 +401,7 @@ function createPanel() {
             }
         });
     }
+    syncPanelTheme();
     syncControls();
     showPresets();
     return panel;
@@ -412,6 +416,8 @@ async function openPanel() {
         allowVerticalScrolling: true,
     });
     popup.dlg.classList.add('tt-reading-layout-popup');
+    popup.dlg.id = 'tt-reading-layout-dialog';
+    popup.dlg.dataset.panelTheme = panelTheme;
     popup.dlg.setAttribute('aria-labelledby', 'tt-reading-layout-title');
     try {
         await popup.show();
@@ -428,6 +434,7 @@ export async function activate() {
     const saved = extension_settings[KEY];
     settings = normalizeSettings(saved);
     presets = normalizePresets(saved?.presets);
+    panelTheme = (saved?.panelTheme ?? saved?.colorMode) === 'day' ? 'day' : 'night';
     stylesheet = document.createElement('style');
     stylesheet.id = 'tt-reading-layout-overrides';
     document.head.append(stylesheet);
