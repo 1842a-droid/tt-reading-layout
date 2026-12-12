@@ -6,10 +6,16 @@ import { saveSettings, saveSettingsDebounced } from '/script.js';
 import {
     buildReadingCss, comfortableSettings, normalizePresetName, normalizePresets,
     normalizeSettings, PRESET_NAME_LENGTH, RANGES,
-} from './typography.js?v=1.2.4';
+} from './typography.js?v=1.2.5';
 
 const KEY = 'tt-reading-layout';
 const ENTRY_ID = 'tt-reading-layout-menu-entry';
+const INSET_KEYS = ['leftInset', 'rightInset'];
+const PANEL_RANGES = Object.entries(RANGES).flatMap(([key, range]) => {
+    const row = { key, range, settingsKeys: [key] };
+    if (key !== 'leftInset') return [row];
+    return [{ key: 'bothInsets', range: { ...range, label: '左右边距' }, settingsKeys: INSET_KEYS }, row];
+});
 let entry;
 let stylesheet;
 let settings;
@@ -172,7 +178,7 @@ function createPanel() {
                     <span class="tt-reading-label">字体名称</span>
                     <input class="text_pole" name="customFont" type="text" maxlength="100" placeholder="例如：思源宋体" autocomplete="off">
                 </label>
-                ${Object.entries(RANGES).map(([key, range]) => makeMetricRow(key, range)).join('')}
+                ${PANEL_RANGES.map(({ key, range }) => makeMetricRow(key, range)).join('')}
                 <label class="tt-reading-row">
                     <span class="tt-reading-label">首行缩进</span>
                     <select name="indent">
@@ -246,24 +252,28 @@ function createPanel() {
     }
 
     let editingPresets = false;
-    const metrics = Object.entries(RANGES).map(([key, range]) => {
+    const metrics = PANEL_RANGES.map(({ key, range, settingsKeys }) => {
         const number = control(key);
         const row = number.closest('.tt-reading-metric');
         return {
-            key, range, number,
+            range, settingsKeys, number,
             slider: row.querySelector('input[type="range"]'),
             follow: row.querySelector('input[type="checkbox"]'),
         };
     });
 
-    function syncMetric({ key, range, number, slider, follow }, typing = false) {
-        const value = settings[key];
-        follow.checked = value === null;
-        slider.value = value ?? range.defaultValue;
+    function syncMetric({ range, settingsKeys, number, slider, follow }, typing = false) {
+        const [first, second = first] = settingsKeys.map(key => settings[key]);
+        const mixed = first !== second;
+        follow.checked = !mixed && first === null;
+        follow.indeterminate = mixed;
+        slider.value = ((first ?? range.defaultValue) + (second ?? range.defaultValue)) / 2;
         const progress = (slider.valueAsNumber - range.min) / (range.max - range.min) * 100;
         slider.style.setProperty('--tt-reading-range-progress', `${progress}%`);
-        slider.setAttribute('aria-valuetext', value === null ? '跟随主题' : `${value}${range.unit}`);
-        if (!typing) number.value = value ?? '';
+        const valueText = first === null ? '跟随主题' : `${first}${range.unit}`;
+        slider.setAttribute('aria-valuetext', mixed ? '左右边距设置不同' : valueText);
+        number.placeholder = mixed ? '不同' : '主题';
+        if (!typing) number.value = mixed ? '' : (first ?? '');
     }
 
     function syncControls() {
@@ -303,11 +313,15 @@ function createPanel() {
     }
 
     for (const metric of metrics) {
-        const { key, range, number, slider, follow } = metric;
-        const isInset = key === 'leftInset' || key === 'rightInset';
+        const { range, settingsKeys, number, slider, follow } = metric;
+        const isInset = settingsKeys.some(key => INSET_KEYS.includes(key));
+        const related = metrics.filter(other => other.settingsKeys.some(key => settingsKeys.includes(key)));
         function setValue(value, typing = false) {
-            if (value !== settings[key]) updateSettings({ ...settings, [key]: value });
-            syncMetric(metric, typing);
+            if (settingsKeys.some(key => settings[key] !== value)) {
+                const values = Object.fromEntries(settingsKeys.map(key => [key, value]));
+                updateSettings({ ...settings, ...values });
+            }
+            for (const other of related) syncMetric(other, other === metric && typing);
         }
         slider.addEventListener('input', () => setValue(slider.valueAsNumber));
         enableFineDragging(slider, range);
