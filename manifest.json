@@ -1,12 +1,12 @@
 {
     "display_name": "阅读排版",
-    "version": "1.2.2",
+    "version": "1.2.3",
     "description": "在魔法棒中设置聊天正文的排版和左右边距，保存阅读方案，切换面板日夜外观。",
     "loading_order": 120,
     "requires": [],
     "optional": [],
-    "js": "index.js?v=1.2.2",
-    "css": "style.css?v=1.2.2",
+    "js": "index.js?v=1.2.3",
+    "css": "style.css?v=1.2.3",
     "auto_update": false,
     "hooks": {
         "activate": "activate",

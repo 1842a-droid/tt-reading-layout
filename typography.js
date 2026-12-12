@@ -80,7 +80,9 @@ export function normalizePresets(raw) {
     return presets;
 }
 
-const MESSAGE = '#chat .mes[mesid]:not([is_system="true"]) .mes_text';
+const MESSAGE_ROW = '#chat .mes[mesid]:not([is_system="true"])';
+const MESSAGE = `${MESSAGE_ROW} .mes_text`;
+const MESSAGE_BLOCK = `${MESSAGE_ROW} > .mes_block`;
 const PREVIEW = '#tt-reading-layout-preview';
 const HEADINGS = 'h1, h2, h3, h4, h5, h6';
 const TEXT = 'p, div, span, li, blockquote, q, a, b, strong, i, em, u, s, del, mark';
@@ -90,7 +92,7 @@ function prose(root, elements, exclusions = WIDGETS) {
     return `${root} :is(${elements}):not(:is(${exclusions}, :is(${exclusions}) *))`;
 }
 
-export function buildReadingCss(settings, useLayer) {
+export function buildReadingCss(settings, useLayer, hasWeReadCardPadding = false) {
     if (!settings.enabled) return '';
     const roots = [MESSAGE, PREVIEW];
     const text = roots.map(root => prose(root, `${TEXT}, ${HEADINGS}`));
@@ -126,13 +128,25 @@ export function buildReadingCss(settings, useLayer) {
         add(paragraphs, 'margin-block: 0 !important;');
         add(roots.map(root => prose(root, 'p + p')), `margin-block-start: ${settings.paragraphGap}px !important;`);
     }
-    if (settings.leftInset !== null || settings.rightInset !== null) {
+    const explicitLeft = settings.leftInset !== null;
+    const explicitRight = settings.rightInset !== null;
+    if (explicitLeft || explicitRight) {
         add(roots, 'box-sizing: border-box !important;');
+        if (hasWeReadCardPadding) {
+            // The card owns this padding. Extend only its reading surface into the selected sides.
+            const gutter = 'var(--wx-card-padding-x)';
+            const sides = Number(explicitLeft) + Number(explicitRight);
+            const body = `${MESSAGE_BLOCK} > .mes_text`;
+            add([MESSAGE_BLOCK], 'overflow: visible !important;');
+            add([body], `width: calc(100% + ${gutter} * ${sides}) !important; max-width: none !important;`);
+            if (explicitLeft) add([body], `margin-left: calc(-1 * ${gutter}) !important;`);
+            if (explicitRight) add([body], `margin-right: calc(-1 * ${gutter}) !important;`);
+        }
     }
-    if (settings.leftInset !== null) {
+    if (explicitLeft) {
         add(roots, `padding-left: ${settings.leftInset}px !important;`);
     }
-    if (settings.rightInset !== null) {
+    if (explicitRight) {
         add(roots, `padding-right: ${settings.rightInset}px !important;`);
     }
     if (settings.indent !== 'theme') {

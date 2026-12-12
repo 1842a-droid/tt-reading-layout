@@ -6,7 +6,7 @@ import { saveSettings, saveSettingsDebounced } from '/script.js';
 import {
     buildReadingCss, comfortableSettings, normalizePresetName, normalizePresets,
     normalizeSettings, PRESET_NAME_LENGTH, RANGES,
-} from './typography.js?v=1.2.2';
+} from './typography.js?v=1.2.3';
 
 const KEY = 'tt-reading-layout';
 const ENTRY_ID = 'tt-reading-layout-menu-entry';
@@ -17,9 +17,21 @@ let presets;
 let panelTheme;
 let popup;
 let layoutTimer;
+let hasWeReadCardPadding = false;
+
+function hasWeReadGutter() {
+    return Boolean(getComputedStyle(document.documentElement).getPropertyValue('--wx-card-padding-x').trim());
+}
+
+function refreshThemeLayout() {
+    const next = hasWeReadGutter();
+    if (next === hasWeReadCardPadding) return;
+    hasWeReadCardPadding = next;
+    applyTypography();
+}
 
 function applyTypography() {
-    const css = buildReadingCss(settings, typeof window.CSSLayerBlockRule === 'function');
+    const css = buildReadingCss(settings, typeof window.CSSLayerBlockRule === 'function', hasWeReadCardPadding);
     if (stylesheet.textContent === css) return;
     stylesheet.textContent = css;
     clearTimeout(layoutTimer);
@@ -438,7 +450,9 @@ export async function activate() {
     stylesheet = document.createElement('style');
     stylesheet.id = 'tt-reading-layout-overrides';
     document.head.append(stylesheet);
+    hasWeReadCardPadding = hasWeReadGutter();
     applyTypography();
+    window.addEventListener(CHAT_LAYOUT_CHANGED_EVENT, refreshThemeLayout);
 
     entry = document.createElement('div');
     entry.id = ENTRY_ID;
@@ -465,6 +479,7 @@ export async function activate() {
 export async function deactivate() {
     if (popup) await popup.completeCancelled();
     clearTimeout(layoutTimer);
+    window.removeEventListener(CHAT_LAYOUT_CHANGED_EVENT, refreshThemeLayout);
     stylesheet?.remove();
     entry?.remove();
     window.dispatchEvent(new Event(CHAT_LAYOUT_CHANGED_EVENT));
