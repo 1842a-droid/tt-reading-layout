@@ -6,7 +6,7 @@ import { saveSettings, saveSettingsDebounced } from '/script.js';
 import {
     buildReadingCss, comfortableSettings, normalizePresetName, normalizePresets,
     normalizeSettings, PRESET_NAME_LENGTH, RANGES,
-} from './typography.js?v=1.2.3';
+} from './typography.js?v=1.2.4';
 
 const KEY = 'tt-reading-layout';
 const ENTRY_ID = 'tt-reading-layout-menu-entry';
@@ -72,7 +72,7 @@ function makeMetricRow(key, { label, min, max, step, unit }) {
                 </label>
                 <div class="tt-reading-number">
                     <input class="text_pole" id="tt-reading-${key}" name="${key}" type="number" inputmode="decimal"
-                        min="${min}" max="${max}" step="${step}" placeholder="主题">
+                        min="${min}" max="${max}" step="${step}" placeholder="主题" title="${min}–${max} ${unit}">
                     <span aria-hidden="true">${unit}</span>
                 </div>
             </div>
@@ -304,6 +304,7 @@ function createPanel() {
 
     for (const metric of metrics) {
         const { key, range, number, slider, follow } = metric;
+        const isInset = key === 'leftInset' || key === 'rightInset';
         function setValue(value, typing = false) {
             if (value !== settings[key]) updateSettings({ ...settings, [key]: value });
             syncMetric(metric, typing);
@@ -312,6 +313,10 @@ function createPanel() {
         enableFineDragging(slider, range);
         follow.addEventListener('change', () => setValue(follow.checked ? null : range.defaultValue));
         number.addEventListener('input', () => {
+            if (isInset && number.validity.rangeOverflow) {
+                setValue(range.max);
+                return;
+            }
             if (number.validity.valid && Number.isFinite(number.valueAsNumber)) setValue(number.valueAsNumber, true);
         });
         number.addEventListener('blur', () => {

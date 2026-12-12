@@ -9,8 +9,8 @@ export const RANGES = {
     letterSpacing: { label: '字间距', defaultValue: 0, min: -1, max: 4, step: 0.01, unit: 'px' },
     lineHeight: { label: '行距', defaultValue: 1.8, min: 1.2, max: 2.6, step: 0.01, unit: '倍' },
     paragraphGap: { label: '段间距', defaultValue: 12, min: 0, max: 36, step: 0.1, unit: 'px' },
-    leftInset: { label: '左边距', defaultValue: 12, min: 0, max: 64, step: 1, unit: 'px' },
-    rightInset: { label: '右边距', defaultValue: 12, min: 0, max: 64, step: 1, unit: 'px' },
+    leftInset: { label: '左边距', defaultValue: 12, min: 0, max: 120, step: 1, unit: 'px' },
+    rightInset: { label: '右边距', defaultValue: 12, min: 0, max: 120, step: 1, unit: 'px' },
 };
 
 const BASE = {
